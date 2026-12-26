@@ -1,0 +1,15 @@
+# Build
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# Segredos: NUNCA versionar
+.env
+.env.*
+!.env.example
+
+# IDEs e sistema
+.idea/
+*.iml
+.vscode/
+.DS_Store
+HELP.md

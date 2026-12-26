@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: techstore-java
+
+  datasource:
+    # Atenção: no Java a URL é no formato JDBC (jdbc:postgresql://...),
+    # diferente da DATABASE_URL do Prisma (postgresql://...).
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/techstore}
+    username: ${DB_USER:techstore}
+    password: ${DB_PASSWORD:techstore}
+
+  jpa:
+    hibernate:
+      # O Flyway cria as tabelas; o Hibernate só confere se as entidades batem com elas.
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: true
+
+server:
+  port: 8080

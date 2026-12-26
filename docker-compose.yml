@@ -1,0 +1,16 @@
+# Sobe o PostgreSQL local para desenvolvimento:  docker compose up -d
+services:
+  db:
+    image: postgres:16
+    container_name: techstore-db
+    environment:
+      POSTGRES_DB: techstore
+      POSTGRES_USER: techstore
+      POSTGRES_PASSWORD: techstore
+    ports:
+      - "5432:5432"
+    volumes:
+      - techstore-data:/var/lib/postgresql/data
+
+volumes:
+  techstore-data:

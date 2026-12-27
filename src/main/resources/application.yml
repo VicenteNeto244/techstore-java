@@ -18,5 +18,16 @@ spring:
   flyway:
     enabled: true
 
+app:
+  jwt:
+    # Chave usada para assinar os tokens. Em produção, defina JWT_SECRET (mínimo 32 caracteres).
+    # Sem ela, a aplicação gera uma chave aleatória a cada início (só serve para desenvolvimento).
+    secret: ${JWT_SECRET:}
+    expiracao-minutos: ${JWT_EXPIRACAO_MINUTOS:120}
+  admin:
+    # Se definidos, criam um usuário ADMIN na primeira inicialização. Nunca escreva a senha aqui.
+    email: ${ADMIN_EMAIL:}
+    senha: ${ADMIN_SENHA:}
+
 server:
   port: 8080

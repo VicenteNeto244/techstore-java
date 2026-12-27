@@ -1,6 +1,6 @@
 # TechStore Java
 
-API REST de e-commerce em **Java 21 + Spring Boot + PostgreSQL**.
+API REST de e-commerce em **Java 21 + Spring Boot + PostgreSQL**, com autenticação JWT.
 
 Este projeto é a migração para Java do TechStore em Node.js (Express + Prisma), criado como projeto final
 do curso Full Stack da Digital College. O objetivo é manter as regras de negócio e melhorar a arquitetura,
@@ -9,7 +9,8 @@ a segurança e a qualidade do código.
 ## Tecnologias
 
 - Java 21
-- Spring Boot (Web, Data JPA, Validation)
+- Spring Boot (Web, Data JPA, Validation, Security)
+- JWT (jjwt) e BCrypt
 - PostgreSQL 16
 - Flyway (migrations)
 - JUnit 5 e Mockito
@@ -33,7 +34,38 @@ docker compose up -d
 
 A API sobe em `http://localhost:8080`.
 
-## Endpoints (catálogo)
+### Variáveis de ambiente
+
+Veja o `.env.example`. Nenhuma senha ou chave fica escrita no código.
+
+| Variável | Para que serve |
+|---|---|
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | Conexão com o banco (os padrões funcionam com o `docker-compose.yml`) |
+| `JWT_SECRET` | Chave de assinatura dos tokens (mínimo 32 caracteres). Obrigatória em produção |
+| `JWT_EXPIRACAO_MINUTOS` | Validade do token (padrão: 120) |
+| `ADMIN_EMAIL`, `ADMIN_SENHA` | Se definidos, criam o primeiro usuário ADMIN na inicialização |
+
+Exemplo no PowerShell, para rodar já com um admin:
+
+```powershell
+$env:ADMIN_EMAIL="admin@techstore.com"; $env:ADMIN_SENHA="uma-senha-forte"; .\mvnw spring-boot:run
+```
+
+## Autenticação e permissões
+
+1. `POST /api/auth/registrar` cria um usuário (sempre com o papel `USER`).
+2. `POST /api/auth/login` devolve um token JWT.
+3. As próximas requisições enviam o cabeçalho `Authorization: Bearer {token}`.
+4. `GET /api/auth/eu` devolve o usuário dono do token.
+
+| Rota | Quem acessa |
+|---|---|
+| `POST /api/auth/registrar`, `POST /api/auth/login` | Público |
+| `GET` em produtos, categorias, subcategorias e formas de pagamento | Público |
+| `POST`, `PUT` e `DELETE` nesses mesmos recursos | Somente `ADMIN` |
+| Demais rotas | Usuário autenticado |
+
+## Endpoints do catálogo
 
 | Recurso | Rota base |
 |---|---|
@@ -49,21 +81,10 @@ Os erros seguem o padrão ProblemDetail (RFC 9457):
 | Situação | Status |
 |---|---|
 | Dados inválidos no corpo da requisição | 400, com a lista de campos em `erros` |
+| Sem token, token inválido ou login errado | 401 |
+| Token válido, mas sem permissão (ex.: USER tentando criar produto) | 403 |
 | Registro não encontrado | 404 |
-| Exclusão de registro em uso (ex.: categoria com produtos) | 409 |
-
-Exemplo de criação de produto:
-
-```json
-{
-  "nome": "Mouse Gamer",
-  "preco": 129.90,
-  "descricao": "Mouse com iluminação RGB",
-  "quantidadeEstoque": 15,
-  "categoriaId": 1,
-  "subCategoriaId": 1
-}
-```
+| E-mail já cadastrado, ou exclusão de registro em uso | 409 |
 
 ## Modelo do banco
 
@@ -88,21 +109,23 @@ erDiagram
 
 `Controller` (HTTP) → `Service` (regras de negócio e transações) → `Repository` (banco).
 A API recebe e devolve DTOs (`records`), nunca as entidades JPA diretamente.
+A segurança fica no pacote `security`: filtro JWT, regras de acesso e tratamento de 401/403.
 
 ## Melhorias em relação à versão Node.js
 
-- Papéis de acesso (`USER` e `ADMIN`) em vez de um simples booleano
+- Rotas de escrita protegidas por perfil (`USER` e `ADMIN`), em vez de abertas
+- Senhas com BCrypt, token JWT assinado e cadastro que nunca aceita o papel vindo do cliente
 - Estoque em uma única coluna (`quantidade_estoque`), sem duplicar a informação em duas tabelas
 - Preço do produto guardado em cada item do pedido (`preco_unitario`)
 - Restrições no banco: preço e estoque não negativos, e-mail único, favorito e item de carrinho sem duplicidade
 - Validação dos dados de entrada e tratamento global de erros
-- Planejado: total do pedido calculado no servidor, baixa de estoque em transação e rotas de escrita protegidas por perfil
+- Planejado: total do pedido calculado no servidor e baixa de estoque em transação
 
 ## Roteiro
 
 - [x] 1. Base do projeto, migration e entidades JPA
 - [x] 2. CRUD de catálogo (categorias, subcategorias, produtos, formas de pagamento)
-- [ ] 3. Autenticação com JWT e perfis USER/ADMIN
+- [x] 3. Autenticação com JWT e perfis USER/ADMIN
 - [ ] 4. Conta do usuário (perfil, endereços, cartões, favoritos, carrinho)
 - [ ] 5. Pedidos com cálculo de total e controle de estoque
 - [ ] 6. Dashboard do administrador

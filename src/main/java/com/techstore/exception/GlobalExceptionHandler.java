@@ -10,6 +10,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -32,12 +34,36 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problema;
     }
 
+    @ExceptionHandler(EmailJaCadastradoException.class)
+    public ProblemDetail tratarEmailDuplicado(EmailJaCadastradoException ex) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        problema.setTitle("E-mail já cadastrado");
+        return problema;
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail tratarIntegridade(DataIntegrityViolationException ex) {
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(
                 HttpStatus.CONFLICT,
                 "A operação viola uma regra de integridade dos dados (por exemplo, o registro está em uso).");
         problema.setTitle("Conflito de dados");
+        return problema;
+    }
+
+    @ExceptionHandler(BadCredentialsException.class)
+    public ProblemDetail tratarCredenciaisInvalidas(BadCredentialsException ex) {
+        // Mesma mensagem para "e-mail não existe" e "senha errada": não revela quais e-mails estão cadastrados.
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNAUTHORIZED, "E-mail ou senha inválidos.");
+        problema.setTitle("Falha na autenticação");
+        return problema;
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail tratarAcessoNegado(AccessDeniedException ex) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN, "Você não tem permissão para realizar esta operação.");
+        problema.setTitle("Acesso negado");
         return problema;
     }
 

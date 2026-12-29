@@ -41,6 +41,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problema;
     }
 
+    @ExceptionHandler(RegraDeNegocioException.class)
+    public ProblemDetail tratarRegraDeNegocio(RegraDeNegocioException ex) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problema.setTitle("Regra de negócio violada");
+        return problema;
+    }
+
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ProblemDetail tratarIntegridade(DataIntegrityViolationException ex) {
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(

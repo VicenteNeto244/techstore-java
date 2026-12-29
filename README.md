@@ -83,8 +83,31 @@ Os erros seguem o padrão ProblemDetail (RFC 9457):
 | Dados inválidos no corpo da requisição | 400, com a lista de campos em `erros` |
 | Sem token, token inválido ou login errado | 401 |
 | Token válido, mas sem permissão (ex.: USER tentando criar produto) | 403 |
+| Regra de negócio violada (ex.: estoque insuficiente, cartão vencido) | 400 |
 | Registro não encontrado | 404 |
 | E-mail já cadastrado, ou exclusão de registro em uso | 409 |
+
+## Conta do usuário
+
+Todas as rotas abaixo exigem login. Elas usam sempre o usuário dono do token (não há id de usuário na URL),
+então ninguém consegue ler ou alterar dados de outra pessoa.
+
+| Recurso | Rotas |
+|---|---|
+| Perfil | `GET /api/me`, `PUT /api/me`, `PUT /api/me/senha` |
+| Endereços | `GET`, `POST`, `PUT /{id}`, `DELETE /{id}` em `/api/me/enderecos` |
+| Cartões salvos | `GET`, `POST`, `DELETE /{id}` em `/api/me/cartoes` |
+| Favoritos | `GET /api/me/favoritos`, `PUT /{produtoId}`, `DELETE /{produtoId}` |
+| Carrinho | `GET /api/me/carrinho`, `PUT /itens/{produtoId}`, `DELETE /itens/{produtoId}`, `DELETE /api/me/carrinho` |
+
+Regras de negócio:
+
+- Endereço ou cartão de outro usuário responde 404, igual a um id que não existe
+- Cartões guardam só bandeira, validade e os 4 últimos dígitos: o número completo e o CVV nunca chegam à API
+- Cartão vencido é recusado (400)
+- Trocar a senha exige a senha atual
+- O carrinho recusa quantidade acima do estoque (400) e calcula subtotais e total no servidor
+- Favoritar e desfavoritar são idempotentes: repetir a chamada não gera erro nem duplicata
 
 ## Modelo do banco
 
@@ -126,7 +149,7 @@ A segurança fica no pacote `security`: filtro JWT, regras de acesso e tratament
 - [x] 1. Base do projeto, migration e entidades JPA
 - [x] 2. CRUD de catálogo (categorias, subcategorias, produtos, formas de pagamento)
 - [x] 3. Autenticação com JWT e perfis USER/ADMIN
-- [ ] 4. Conta do usuário (perfil, endereços, cartões, favoritos, carrinho)
+- [x] 4. Conta do usuário (perfil, endereços, cartões, favoritos, carrinho)
 - [ ] 5. Pedidos com cálculo de total e controle de estoque
 - [ ] 6. Dashboard do administrador
 - [ ] 7. Swagger, Dockerfile e deploy

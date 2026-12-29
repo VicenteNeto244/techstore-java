@@ -1,5 +1,7 @@
 # TechStore Java
 
+![CI](https://github.com/SEU-USUARIO/techstore-java/actions/workflows/ci.yml/badge.svg)
+
 API REST de e-commerce em **Java 21 + Spring Boot + PostgreSQL**, com autenticação JWT.
 
 Este projeto é a migração para Java do TechStore em Node.js (Express + Prisma), criado como projeto final
@@ -14,7 +16,9 @@ a segurança e a qualidade do código.
 - PostgreSQL 16
 - Flyway (migrations)
 - JUnit 5 e Mockito
-- Docker Compose
+- Swagger (springdoc-openapi) e Actuator
+- Docker (Dockerfile multi-stage) e Docker Compose
+- GitHub Actions (testes automáticos)
 - Lombok
 
 ## Como rodar
@@ -99,7 +103,6 @@ então ninguém consegue ler ou alterar dados de outra pessoa.
 | Cartões salvos | `GET`, `POST`, `DELETE /{id}` em `/api/me/cartoes` |
 | Favoritos | `GET /api/me/favoritos`, `PUT /{produtoId}`, `DELETE /{produtoId}` |
 | Carrinho | `GET /api/me/carrinho`, `PUT /itens/{produtoId}`, `DELETE /itens/{produtoId}`, `DELETE /api/me/carrinho` |
-| Pedidos | `POST /api/me/pedidos` cria um pedido a partir do carrinho |
 
 Regras de negócio:
 
@@ -108,9 +111,72 @@ Regras de negócio:
 - Cartão vencido é recusado (400)
 - Trocar a senha exige a senha atual
 - O carrinho recusa quantidade acima do estoque (400) e calcula subtotais e total no servidor
-- O checkout recebe somente os ids da forma de pagamento e do endereço; preços e total são obtidos/calculados no servidor e o estoque é deduzido atomicamente na mesma transação do pedido
-- Se o estoque não for suficiente, o checkout responde 400 com `Estoque insuficiente. Disponível: N.`; falhas na criação do pedido revertem a baixa de estoque
 - Favoritar e desfavoritar são idempotentes: repetir a chamada não gera erro nem duplicata
+
+## Pedidos
+
+O pedido nasce do carrinho do usuário: o cliente informa só a forma de pagamento e o endereço.
+Itens, preços e total NUNCA vêm do cliente.
+
+| Rota | O que faz |
+|---|---|
+| `POST /api/me/pedidos` | Finaliza o carrinho em um pedido (status `PENDENTE`) |
+| `GET /api/me/pedidos`, `GET /api/me/pedidos/{id}` | Lista e detalha os pedidos do usuário |
+| `POST /api/me/pedidos/{id}/cancelar` | Cancela um pedido pendente e devolve o estoque |
+
+Regras de negócio:
+
+- Tudo acontece em uma única transação: se um item não tiver estoque, nada é gravado e o carrinho continua igual
+- O total é calculado no servidor e o preço de cada item fica congelado no pedido
+- A baixa de estoque é uma única instrução SQL atômica, que só atualiza se ainda houver quantidade suficiente.
+  Duas compras simultâneas nunca deixam o estoque negativo
+- Carrinho vazio, endereço de outra pessoa ou estoque insuficiente são recusados
+- O pagamento é simulado: o administrador marca o pedido como pago
+
+## Administração (somente ADMIN)
+
+| Rota | O que faz |
+|---|---|
+| `GET /api/admin/pedidos` (filtro opcional `?status=PAGO`) | Lista todos os pedidos |
+| `PATCH /api/admin/pedidos/{id}/status` | Muda o status do pedido |
+| `GET /api/admin/dashboard` | Painel com as métricas abaixo |
+
+Fluxo de status permitido: `PENDENTE` vai para `PAGO` ou `CANCELADO`; `PAGO` vai para `ENVIADO` ou `CANCELADO`;
+`ENVIADO` vai para `ENTREGUE`. `ENTREGUE` e `CANCELADO` são finais. Cancelar devolve o estoque.
+
+O dashboard traz: total de vendas, número de pedidos, ticket médio, pedidos por status, os 5 produtos mais
+vendidos, produtos com estoque baixo (5 unidades ou menos) e vendas dos últimos 6 meses. Pedidos cancelados
+não contam como venda.
+
+## Documentação interativa (Swagger)
+
+Com a aplicação rodando, abra `http://localhost:8080/swagger-ui.html`. Todas as rotas podem ser testadas por lá.
+Para as rotas protegidas: faça login em `POST /api/auth/login`, clique em **Authorize** e cole o token.
+
+## Rodando com Docker
+
+```bash
+# Banco + API em contêineres
+docker compose --profile app up --build
+```
+
+A imagem é construída em duas etapas (compila com o JDK e roda só com o JRE, como usuário sem privilégios).
+
+## Deploy
+
+A API roda em qualquer plataforma que aceite contêineres, usando o `Dockerfile` do projeto.
+Variáveis de ambiente necessárias:
+
+| Variável | Exemplo |
+|---|---|
+| `DB_URL` | `jdbc:postgresql://HOST/NOME_DO_BANCO?sslmode=require` |
+| `DB_USER`, `DB_PASSWORD` | credenciais do banco |
+| `JWT_SECRET` | chave aleatória com 32 ou mais caracteres |
+| `ADMIN_EMAIL`, `ADMIN_SENHA` | cria o primeiro administrador |
+
+A porta vem da variável `PORT` e a verificação de saúde fica em `/actuator/health`.
+
+**Demo online:** _em breve_
 
 ## Modelo do banco
 
@@ -145,7 +211,7 @@ A segurança fica no pacote `security`: filtro JWT, regras de acesso e tratament
 - Preço do produto guardado em cada item do pedido (`preco_unitario`)
 - Restrições no banco: preço e estoque não negativos, e-mail único, favorito e item de carrinho sem duplicidade
 - Validação dos dados de entrada e tratamento global de erros
-- Planejado: total do pedido calculado no servidor e baixa de estoque em transação
+- Pedido montado a partir do carrinho, com total calculado no servidor, baixa de estoque atômica e preço congelado em cada item
 
 ## Roteiro
 
@@ -153,6 +219,7 @@ A segurança fica no pacote `security`: filtro JWT, regras de acesso e tratament
 - [x] 2. CRUD de catálogo (categorias, subcategorias, produtos, formas de pagamento)
 - [x] 3. Autenticação com JWT e perfis USER/ADMIN
 - [x] 4. Conta do usuário (perfil, endereços, cartões, favoritos, carrinho)
-- [ ] 5. Pedidos com cálculo de total e controle de estoque
-- [ ] 6. Dashboard do administrador
-- [ ] 7. Swagger, Dockerfile e deploy
+- [x] 5. Pedidos com cálculo de total e controle de estoque
+- [x] 6. Dashboard do administrador
+- [x] 7. Swagger, Dockerfile e testes automáticos (CI)
+- [ ] 8. Deploy online, com o link da demo neste README

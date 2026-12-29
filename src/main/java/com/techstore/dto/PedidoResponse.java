@@ -10,5 +10,8 @@ public record PedidoResponse(
         StatusPedido status,
         BigDecimal valorTotal,
         Instant criadoEm,
-        List<PedidoItemResponse> itens) {
+        String clienteEmail,
+        String formaPagamento,
+        EnderecoResponse enderecoEntrega,
+        List<ItemPedidoResponse> itens) {
 }

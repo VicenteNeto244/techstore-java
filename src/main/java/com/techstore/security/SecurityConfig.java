@@ -32,10 +32,13 @@ public class SecurityConfig {
                 // As regras são avaliadas de cima para baixo: vale a primeira que combinar.
                 .authorizeHttpRequests(regras -> regras
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        .requestMatchers("/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/eu").authenticated()
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, CATALOGO).permitAll()
                         .requestMatchers(CATALOGO).hasRole("ADMIN")
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(erros -> erros
                         .authenticationEntryPoint(erroSeguranca)

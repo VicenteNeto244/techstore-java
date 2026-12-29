@@ -2,20 +2,24 @@ package com.techstore.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.techstore.dto.PedidoRequest;
+import com.techstore.dto.FinalizarPedidoRequest;
 import com.techstore.dto.PedidoResponse;
+import com.techstore.exception.RecursoNaoEncontradoException;
 import com.techstore.exception.RegraDeNegocioException;
 import com.techstore.model.CarrinhoItem;
 import com.techstore.model.EnderecoEntrega;
 import com.techstore.model.FormaPagamento;
+import com.techstore.model.ItemPedido;
 import com.techstore.model.Pedido;
 import com.techstore.model.Produto;
+import com.techstore.model.StatusPedido;
 import com.techstore.model.Usuario;
 import com.techstore.repository.CarrinhoItemRepository;
 import com.techstore.repository.EnderecoEntregaRepository;
@@ -23,16 +27,14 @@ import com.techstore.repository.FormaPagamentoRepository;
 import com.techstore.repository.PedidoRepository;
 import com.techstore.repository.ProdutoRepository;
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.transaction.annotation.Transactional;
 
 @ExtendWith(MockitoExtension.class)
 class PedidoServiceTest {
@@ -43,104 +45,47 @@ class PedidoServiceTest {
     private UsuarioLogado usuarioLogado;
 
     @Mock
+    private PedidoRepository pedidoRepository;
+
+    @Mock
     private CarrinhoItemRepository carrinhoItemRepository;
 
     @Mock
-    private ProdutoRepository produtoRepository;
+    private EnderecoEntregaRepository enderecoRepository;
 
     @Mock
     private FormaPagamentoRepository formaPagamentoRepository;
 
     @Mock
-    private EnderecoEntregaRepository enderecoEntregaRepository;
-
-    @Mock
-    private PedidoRepository pedidoRepository;
+    private ProdutoRepository produtoRepository;
 
     @InjectMocks
     private PedidoService service;
 
-    private Usuario usuario;
-    private FormaPagamento formaPagamento;
-    private EnderecoEntrega endereco;
+    // ----- Montagem de dados de teste -----
 
-    @BeforeEach
-    void configurarDadosDeCheckout() {
-        usuario = new Usuario();
+    private Usuario usuario() {
+        Usuario usuario = new Usuario();
         usuario.setId(1L);
         usuario.setEmail(EMAIL);
-        formaPagamento = new FormaPagamento();
-        formaPagamento.setId(5L);
-        endereco = new EnderecoEntrega();
-        endereco.setId(7L);
-
-        when(usuarioLogado.buscar(EMAIL)).thenReturn(usuario);
-        when(formaPagamentoRepository.findById(5L)).thenReturn(Optional.of(formaPagamento));
-        when(enderecoEntregaRepository.findByIdAndUsuarioId(7L, 1L)).thenReturn(Optional.of(endereco));
+        return usuario;
     }
 
-    @Test
-    void calculaTotalEPrecosDosItensComValoresDoProdutoESubtraiEstoque() {
-        Produto primeiro = produto(10L, "10.50");
-        Produto segundo = produto(20L, "5.00");
-        when(carrinhoItemRepository.findByUsuarioIdOrderByIdAsc(1L)).thenReturn(List.of(
-                item(primeiro, 2), item(segundo, 3)));
-        when(produtoRepository.deduzirEstoqueSeDisponivel(10L, 2)).thenReturn(1);
-        when(produtoRepository.deduzirEstoqueSeDisponivel(20L, 3)).thenReturn(1);
-        when(pedidoRepository.saveAndFlush(any(Pedido.class)))
-                .thenAnswer(invocacao -> invocacao.getArgument(0));
-
-        PedidoResponse resposta = service.criar(EMAIL, new PedidoRequest(5L, 7L));
-
-        ArgumentCaptor<Pedido> captor = ArgumentCaptor.forClass(Pedido.class);
-        verify(pedidoRepository).saveAndFlush(captor.capture());
-        Pedido pedidoSalvo = captor.getValue();
-        assertEquals(0, new BigDecimal("36.00").compareTo(pedidoSalvo.getValorTotal()));
-        assertEquals(2, pedidoSalvo.getItens().size());
-        assertEquals(0, new BigDecimal("10.50")
-                .compareTo(pedidoSalvo.getItens().get(0).getPrecoUnitario()));
-        assertEquals(0, new BigDecimal("5.00")
-                .compareTo(pedidoSalvo.getItens().get(1).getPrecoUnitario()));
-        assertEquals(0, new BigDecimal("36.00").compareTo(resposta.valorTotal()));
-        verify(produtoRepository).deduzirEstoqueSeDisponivel(10L, 2);
-        verify(produtoRepository).deduzirEstoqueSeDisponivel(20L, 3);
-        verify(carrinhoItemRepository).deleteByUsuarioId(1L);
+    private EnderecoEntrega endereco() {
+        EnderecoEntrega endereco = new EnderecoEntrega();
+        endereco.setId(5L);
+        endereco.setCep("60000-000");
+        endereco.setCidade("Fortaleza");
+        endereco.setRua("Rua A");
+        endereco.setNumero("10");
+        return endereco;
     }
 
-    @Test
-    void estoqueInsuficienteNaoSalvaPedidoNemLimpaCarrinho() {
-        Produto produto = produto(10L, "10.50");
-        when(carrinhoItemRepository.findByUsuarioIdOrderByIdAsc(1L))
-                .thenReturn(List.of(item(produto, 4)));
-        when(produtoRepository.deduzirEstoqueSeDisponivel(10L, 4)).thenReturn(0);
-        when(produtoRepository.buscarEstoqueAtual(10L)).thenReturn(Optional.of(2));
-
-        RegraDeNegocioException erro = assertThrows(RegraDeNegocioException.class,
-                () -> service.criar(EMAIL, new PedidoRequest(5L, 7L)));
-
-        assertEquals("Estoque insuficiente. Disponível: 2.", erro.getMessage());
-        verify(pedidoRepository, never()).saveAndFlush(any(Pedido.class));
-        verify(carrinhoItemRepository, never()).deleteByUsuarioId(1L);
-    }
-
-    @Test
-    void falhaAoPersistirPedidoPropagaErroSemLimparCarrinhoEServicoETransacional() throws NoSuchMethodException {
-        Produto produto = produto(10L, "10.50");
-        when(carrinhoItemRepository.findByUsuarioIdOrderByIdAsc(1L))
-                .thenReturn(List.of(item(produto, 1)));
-        when(produtoRepository.deduzirEstoqueSeDisponivel(10L, 1)).thenReturn(1);
-        when(pedidoRepository.saveAndFlush(any(Pedido.class)))
-                .thenThrow(new IllegalStateException("Falha simulada ao persistir pedido"));
-
-        assertThrows(IllegalStateException.class,
-                () -> service.criar(EMAIL, new PedidoRequest(5L, 7L)));
-
-        verify(produtoRepository).deduzirEstoqueSeDisponivel(10L, 1);
-        verify(carrinhoItemRepository, never()).deleteByUsuarioId(1L);
-        Transactional transacional = PedidoService.class
-                .getMethod("criar", String.class, PedidoRequest.class)
-                .getAnnotation(Transactional.class);
-        assertArrayEquals(new Class<?>[] {Exception.class}, transacional.rollbackFor());
+    private FormaPagamento formaPagamento() {
+        FormaPagamento forma = new FormaPagamento();
+        forma.setId(2L);
+        forma.setNome("Pix");
+        return forma;
     }
 
     private Produto produto(Long id, String preco) {
@@ -151,10 +96,146 @@ class PedidoServiceTest {
         return produto;
     }
 
-    private CarrinhoItem item(Produto produto, int quantidade) {
+    private CarrinhoItem itemCarrinho(Produto produto, int quantidade) {
         CarrinhoItem item = new CarrinhoItem();
         item.setProduto(produto);
         item.setQuantidade(quantidade);
         return item;
+    }
+
+    private Pedido pedido(StatusPedido status) {
+        Pedido pedido = new Pedido();
+        pedido.setId(100L);
+        pedido.setUsuario(usuario());
+        pedido.setFormaPagamento(formaPagamento());
+        pedido.setEnderecoEntrega(endereco());
+        pedido.setStatus(status);
+        pedido.setValorTotal(new BigDecimal("21.00"));
+
+        ItemPedido item = new ItemPedido();
+        item.setProduto(produto(1L, "10.50"));
+        item.setQuantidade(2);
+        item.setPrecoUnitario(new BigDecimal("10.50"));
+        pedido.adicionarItem(item);
+        return pedido;
+    }
+
+    // ----- Finalizar pedido -----
+
+    @Test
+    void finalizaPedidoCalculandoTotalNoServidorEBaixandoEstoque() {
+        Produto p1 = produto(1L, "10.50");
+        Produto p2 = produto(2L, "5.00");
+
+        when(usuarioLogado.buscar(EMAIL)).thenReturn(usuario());
+        // Carrinho propositalmente fora de ordem: o service deve ordenar por id do produto.
+        when(carrinhoItemRepository.findByUsuarioIdOrderByIdAsc(1L))
+                .thenReturn(List.of(itemCarrinho(p2, 3), itemCarrinho(p1, 2)));
+        when(enderecoRepository.findByIdAndUsuarioId(5L, 1L)).thenReturn(Optional.of(endereco()));
+        when(formaPagamentoRepository.findById(2L)).thenReturn(Optional.of(formaPagamento()));
+        when(produtoRepository.baixarEstoque(1L, 2)).thenReturn(1);
+        when(produtoRepository.baixarEstoque(2L, 3)).thenReturn(1);
+        when(pedidoRepository.save(any(Pedido.class))).thenAnswer(invocacao -> {
+            Pedido salvo = invocacao.getArgument(0);
+            salvo.setId(100L);
+            return salvo;
+        });
+
+        PedidoResponse resposta = service.finalizar(EMAIL, new FinalizarPedidoRequest(2L, 5L));
+
+        assertEquals(100L, resposta.id());
+        assertEquals(StatusPedido.PENDENTE, resposta.status());
+        assertEquals(0, new BigDecimal("36.00").compareTo(resposta.valorTotal()));
+        assertEquals(2, resposta.itens().size());
+        assertEquals(1L, resposta.itens().get(0).produtoId());
+        assertEquals(0, new BigDecimal("10.50").compareTo(resposta.itens().get(0).precoUnitario()));
+        verify(carrinhoItemRepository).deleteByUsuarioId(1L);
+    }
+
+    @Test
+    void naoFinalizaComCarrinhoVazio() {
+        when(usuarioLogado.buscar(EMAIL)).thenReturn(usuario());
+        when(carrinhoItemRepository.findByUsuarioIdOrderByIdAsc(1L)).thenReturn(new ArrayList<>());
+
+        assertThrows(RegraDeNegocioException.class,
+                () -> service.finalizar(EMAIL, new FinalizarPedidoRequest(2L, 5L)));
+        verify(pedidoRepository, never()).save(any(Pedido.class));
+    }
+
+    @Test
+    void naoFinalizaQuandoOEstoqueNaoBasta() {
+        when(usuarioLogado.buscar(EMAIL)).thenReturn(usuario());
+        when(carrinhoItemRepository.findByUsuarioIdOrderByIdAsc(1L))
+                .thenReturn(List.of(itemCarrinho(produto(1L, "10.50"), 2)));
+        when(enderecoRepository.findByIdAndUsuarioId(5L, 1L)).thenReturn(Optional.of(endereco()));
+        when(formaPagamentoRepository.findById(2L)).thenReturn(Optional.of(formaPagamento()));
+        when(produtoRepository.baixarEstoque(1L, 2)).thenReturn(0); // 0 linhas alteradas = sem estoque
+
+        assertThrows(RegraDeNegocioException.class,
+                () -> service.finalizar(EMAIL, new FinalizarPedidoRequest(2L, 5L)));
+        verify(pedidoRepository, never()).save(any(Pedido.class));
+        verify(carrinhoItemRepository, never()).deleteByUsuarioId(anyLong());
+    }
+
+    @Test
+    void naoFinalizaComEnderecoDeOutroUsuario() {
+        when(usuarioLogado.buscar(EMAIL)).thenReturn(usuario());
+        when(carrinhoItemRepository.findByUsuarioIdOrderByIdAsc(1L))
+                .thenReturn(List.of(itemCarrinho(produto(1L, "10.50"), 2)));
+        when(enderecoRepository.findByIdAndUsuarioId(77L, 1L)).thenReturn(Optional.empty());
+
+        assertThrows(RecursoNaoEncontradoException.class,
+                () -> service.finalizar(EMAIL, new FinalizarPedidoRequest(2L, 77L)));
+        verify(pedidoRepository, never()).save(any(Pedido.class));
+    }
+
+    // ----- Cancelamento pelo cliente -----
+
+    @Test
+    void cancelaPedidoPendenteEDevolveOEstoque() {
+        when(usuarioLogado.buscar(EMAIL)).thenReturn(usuario());
+        when(pedidoRepository.findByIdAndUsuarioId(100L, 1L)).thenReturn(Optional.of(pedido(StatusPedido.PENDENTE)));
+
+        PedidoResponse resposta = service.cancelar(EMAIL, 100L);
+
+        assertEquals(StatusPedido.CANCELADO, resposta.status());
+        verify(produtoRepository).reporEstoque(1L, 2);
+    }
+
+    @Test
+    void clienteNaoCancelaPedidoJaPago() {
+        when(usuarioLogado.buscar(EMAIL)).thenReturn(usuario());
+        when(pedidoRepository.findByIdAndUsuarioId(100L, 1L)).thenReturn(Optional.of(pedido(StatusPedido.PAGO)));
+
+        assertThrows(RegraDeNegocioException.class, () -> service.cancelar(EMAIL, 100L));
+        verify(produtoRepository, never()).reporEstoque(anyLong(), anyInt());
+    }
+
+    // ----- Administração -----
+
+    @Test
+    void adminAvancaOStatusDePendenteParaPago() {
+        when(pedidoRepository.findById(100L)).thenReturn(Optional.of(pedido(StatusPedido.PENDENTE)));
+
+        PedidoResponse resposta = service.atualizarStatus(100L, StatusPedido.PAGO);
+
+        assertEquals(StatusPedido.PAGO, resposta.status());
+    }
+
+    @Test
+    void adminNaoVoltaUmPedidoEntregue() {
+        when(pedidoRepository.findById(100L)).thenReturn(Optional.of(pedido(StatusPedido.ENTREGUE)));
+
+        assertThrows(RegraDeNegocioException.class, () -> service.atualizarStatus(100L, StatusPedido.PAGO));
+    }
+
+    @Test
+    void adminCancelaPedidoPagoEDevolveOEstoque() {
+        when(pedidoRepository.findById(100L)).thenReturn(Optional.of(pedido(StatusPedido.PAGO)));
+
+        PedidoResponse resposta = service.atualizarStatus(100L, StatusPedido.CANCELADO);
+
+        assertEquals(StatusPedido.CANCELADO, resposta.status());
+        verify(produtoRepository).reporEstoque(1L, 2);
     }
 }

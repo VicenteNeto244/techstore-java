@@ -29,5 +29,13 @@ app:
     email: ${ADMIN_EMAIL:}
     senha: ${ADMIN_SENHA:}
 
+# Só o endpoint de saúde fica exposto. Nenhum detalhe interno vai para fora.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
 server:
-  port: 8080
+  # Plataformas de deploy informam a porta pela variável PORT.
+  port: ${PORT:8080}

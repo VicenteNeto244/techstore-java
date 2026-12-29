@@ -1,4 +1,5 @@
-# Sobe o PostgreSQL local para desenvolvimento:  docker compose up -d
+# Só o banco (desenvolvimento):          docker compose up -d
+# Banco + API em contêiner (tudo junto):  docker compose --profile app up --build
 services:
   db:
     image: postgres:16
@@ -11,6 +12,29 @@ services:
       - "5432:5432"
     volumes:
       - techstore-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U techstore -d techstore"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    container_name: techstore-api
+    profiles: ["app"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/techstore
+      DB_USER: techstore
+      DB_PASSWORD: techstore
+      # Estas três vêm do seu arquivo .env (ou do terminal). Vazias = valores de desenvolvimento.
+      JWT_SECRET: ${JWT_SECRET:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_SENHA: ${ADMIN_SENHA:-}
+    ports:
+      - "8080:8080"
 
 volumes:
   techstore-data:

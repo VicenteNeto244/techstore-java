@@ -1,0 +1,4 @@
+# Garante o fim de linha correto, mesmo para quem desenvolve no Windows.
+/mvnw text eol=lf
+*.cmd text eol=crlf
+Dockerfile text eol=lf

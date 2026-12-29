@@ -25,19 +25,19 @@ public interface ProdutoRepository extends JpaRepository<Produto, Long> {
     List<Produto> findByCategoriaId(Long categoriaId);
 
     /**
-     * Decrements stock only when enough remains. The condition and update run as
-     * one SQL statement, so concurrent orders cannot oversell a product.
+     * Baixa o estoque em uma única instrução SQL atômica: só atualiza se ainda houver quantidade suficiente.
+     * Devolve quantas linhas mudaram (0 = estoque insuficiente). Dois clientes comprando ao mesmo tempo
+     * nunca deixam o estoque negativo, porque o próprio banco faz a conferência e a baixa juntas.
      */
     @Modifying
-    @Query("""
-            update Produto p
-               set p.quantidadeEstoque = p.quantidadeEstoque - :quantidade
-             where p.id = :produtoId
-               and p.quantidadeEstoque >= :quantidade
-            """)
-    int deduzirEstoqueSeDisponivel(
-            @Param("produtoId") Long produtoId, @Param("quantidade") int quantidade);
+    @Query("update Produto p set p.quantidadeEstoque = p.quantidadeEstoque - :quantidade "
+            + "where p.id = :id and p.quantidadeEstoque >= :quantidade")
+    int baixarEstoque(@Param("id") Long id, @Param("quantidade") int quantidade);
 
-    @Query("select p.quantidadeEstoque from Produto p where p.id = :produtoId")
-    Optional<Integer> buscarEstoqueAtual(@Param("produtoId") Long produtoId);
+    /** Devolve itens ao estoque (usado no cancelamento de pedidos). */
+    @Modifying
+    @Query("update Produto p set p.quantidadeEstoque = p.quantidadeEstoque + :quantidade where p.id = :id")
+    int reporEstoque(@Param("id") Long id, @Param("quantidade") int quantidade);
+
+    List<Produto> findTop5ByQuantidadeEstoqueLessThanEqualOrderByQuantidadeEstoqueAsc(Integer limite);
 }

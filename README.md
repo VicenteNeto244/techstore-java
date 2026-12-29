@@ -99,6 +99,7 @@ então ninguém consegue ler ou alterar dados de outra pessoa.
 | Cartões salvos | `GET`, `POST`, `DELETE /{id}` em `/api/me/cartoes` |
 | Favoritos | `GET /api/me/favoritos`, `PUT /{produtoId}`, `DELETE /{produtoId}` |
 | Carrinho | `GET /api/me/carrinho`, `PUT /itens/{produtoId}`, `DELETE /itens/{produtoId}`, `DELETE /api/me/carrinho` |
+| Pedidos | `POST /api/me/pedidos` cria um pedido a partir do carrinho |
 
 Regras de negócio:
 
@@ -107,6 +108,8 @@ Regras de negócio:
 - Cartão vencido é recusado (400)
 - Trocar a senha exige a senha atual
 - O carrinho recusa quantidade acima do estoque (400) e calcula subtotais e total no servidor
+- O checkout recebe somente os ids da forma de pagamento e do endereço; preços e total são obtidos/calculados no servidor e o estoque é deduzido atomicamente na mesma transação do pedido
+- Se o estoque não for suficiente, o checkout responde 400 com `Estoque insuficiente. Disponível: N.`; falhas na criação do pedido revertem a baixa de estoque
 - Favoritar e desfavoritar são idempotentes: repetir a chamada não gera erro nem duplicata
 
 ## Modelo do banco
